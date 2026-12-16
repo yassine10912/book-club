@@ -261,6 +261,23 @@ function App() {
     setToast("Vous êtes maintenant en mode visiteur.");
   }
 
+  async function enregistrerProfil(form) {
+    const profil = await appelApi("/api/users/me", {
+      method: "PUT",
+      body: JSON.stringify({
+        prenom: form.firstName,
+        nom: form.lastName,
+        email: form.email,
+        adresse: form.address,
+        ville: form.city,
+        etat: form.state,
+      }),
+    });
+    const user = utilisateurVersProfil(profil);
+    setCurrentUser(user);
+    return user;
+  }
+
   if (page === "auth") {
     return <AuthPage onAuthenticated={authentifier} onBackToCatalog={() => setPage("books")} />;
   }
@@ -296,7 +313,7 @@ function App() {
         ) : page === "profile" ? (
           <ProfilePage
             user={currentUser}
-            onSave={setCurrentUser}
+            onSave={enregistrerProfil}
             onCancel={() => setToast("")}
           />
         ) : isAccountPage ? (
@@ -405,7 +422,12 @@ function utilisateurVersProfil(utilisateur) {
     firstName: utilisateur.prenom,
     lastName: utilisateur.nom,
     email: utilisateur.email,
-    role: utilisateur.role,
+    address: utilisateur.adresse ?? "",
+    city: utilisateur.ville ?? "",
+    state: utilisateur.etat ?? "",
+    role: utilisateur.role === "ADMIN" || utilisateur.role === "Administrateur"
+      ? "ADMIN"
+      : "LECTEUR",
   };
 }
 

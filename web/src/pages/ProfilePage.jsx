@@ -13,15 +13,26 @@ const PROFILE_FIELDS = [
 export default function ProfilePage({ user, onSave, onCancel }) {
   const [form, setForm] = useState(user);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setForm(user);
   }, [user]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    onSave(form);
-    setSaved(true);
+    setError("");
+    setSaved(false);
+    setSaving(true);
+    try {
+      await onSave(form);
+      setSaved(true);
+    } catch (saveError) {
+      setError(saveError.message || "Le profil n’a pas pu être enregistré.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleCancel() {
@@ -48,6 +59,7 @@ export default function ProfilePage({ user, onSave, onCancel }) {
 
         <form className={styles.panel} onSubmit={handleSubmit}>
           <h2>Informations personnelles</h2>
+          {error && <p className={styles.error} role="alert">{error}</p>}
           <div className={styles.fields}>
             {PROFILE_FIELDS.map(({ key, label, type = "text", wide }) => (
               <label className={wide ? styles.wide : ""} key={key}>
@@ -67,7 +79,9 @@ export default function ProfilePage({ user, onSave, onCancel }) {
           <div className={styles.actions}>
             {saved && <span className={styles.success} role="status">Modifications enregistrées.</span>}
             <button className={styles.secondaryButton} type="button" onClick={handleCancel}>Annuler</button>
-            <button className={styles.primaryButton} type="submit">Enregistrer les modifications</button>
+            <button className={styles.primaryButton} type="submit" disabled={saving}>
+              {saving ? "Enregistrement…" : "Enregistrer les modifications"}
+            </button>
           </div>
         </form>
       </section>
