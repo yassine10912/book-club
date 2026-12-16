@@ -115,6 +115,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/livres").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/evenements").permitAll()
                         .requestMatchers("/api/users/me", "/api/users/me/**").authenticated()
                         .requestMatchers("/api/admin/**", "/api/users", "/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/lecteurs/**").hasRole("LECTEUR")

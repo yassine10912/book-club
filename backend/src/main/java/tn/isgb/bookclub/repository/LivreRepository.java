@@ -17,4 +17,8 @@ public interface LivreRepository extends JpaRepository<Livre, Long> {
     /** Livres selon leur statut, avec leur lecteur chargé pour construire la réponse sans requêtes répétitives. */
     @EntityGraph(attributePaths = "lecteur")
     List<Livre> findByStatut(StatutLivre statut);
+
+    /** Livres appartenant à un lecteur, avec le propriétaire chargé pour vérifier les droits. */
+    @EntityGraph(attributePaths = "lecteur")
+    List<Livre> findByLecteur_Id(Long lecteurId);
 }

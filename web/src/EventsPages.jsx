@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { initialEvents } from "../data/events.js";
 import styles from "./EventsPages.module.css";
 
 const EMPTY_EVENT = {
@@ -29,8 +28,8 @@ function EventDate({ date }) {
   );
 }
 
-export default function EventsPages({ mode, onNavigate }) {
-  const [events, setEvents] = useState(initialEvents);
+export default function EventsPages({ mode }) {
+  const [events, setEvents] = useState([]);
   const [form, setForm] = useState(EMPTY_EVENT);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
