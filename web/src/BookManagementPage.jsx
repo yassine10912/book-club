@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./BookManagementPage.css";
+import GuestGate from "./auth/GuestGate";
 
 const initialBooks = [
   {
@@ -118,13 +119,23 @@ function BookCard({ book, onEdit, onDelete }) {
   );
 }
 
-export default function BookManagementPage() {
+export default function BookManagementPage({ user, onSignIn, onSignOut }) {
   const [books, setBooks] = useState(initialBooks);
   const [view, setView] = useState("all");
   const [bookToEdit, setBookToEdit] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
   const [bookToDelete, setBookToDelete] = useState(null);
   const [notice, setNotice] = useState("");
+  const [showGuestGate, setShowGuestGate] = useState(false);
+  const isAuthenticated = Boolean(user);
+
+  function requireReader(action) {
+    if (!isAuthenticated) {
+      setShowGuestGate(true);
+      return;
+    }
+    action();
+  }
 
   const shownBooks = view === "mine" ? books.filter((book) => book.owner === "vous") : books;
 
@@ -155,12 +166,14 @@ export default function BookManagementPage() {
         <a className="bm-brand" href="#/books"><span>▣</span> Book Club</a>
         <nav aria-label="Navigation principale">
           <button className="bm-nav-link bm-nav-link--active" onClick={() => setView("all")} type="button">Livres</button>
-          <button className="bm-nav-link" type="button">Mes favoris</button>
+          <button className="bm-nav-link" onClick={() => requireReader(() => setNotice("La gestion des favoris sera disponible dans une prochaine étape."))} type="button">Mes favoris</button>
           <button className="bm-nav-link" type="button">Événements</button>
           <button className="bm-nav-link" type="button">Groupes</button>
           <button className="bm-nav-link" type="button">Profil</button>
         </nav>
-        <div className="bm-user"><span>YA</span><p>Bienvenue, <strong>Yassine</strong></p></div>
+        <div className="bm-user">
+          {isAuthenticated ? <><span>{`${user.prenom?.[0] ?? ""}${user.nom?.[0] ?? ""}`}</span><p>Bienvenue, <strong>{user.prenom}</strong></p><button className="bm-nav-link" onClick={onSignOut} type="button">Se déconnecter</button></> : <button className="bm-button bm-button--secondary" onClick={onSignIn} type="button">Se connecter</button>}
+        </div>
       </header>
 
       <main className="bm-main">
@@ -172,8 +185,8 @@ export default function BookManagementPage() {
             <p>{view === "all" ? "Découvrez les livres partagés par la communauté." : "Modifiez ou supprimez uniquement les livres que vous avez ajoutés."}</p>
           </div>
           <div className="bm-hero-actions">
-            <button className="bm-button bm-button--primary" onClick={() => setIsAdding(true)} type="button">＋ Ajouter un livre</button>
-            <button className="bm-button bm-button--secondary" onClick={() => setView(view === "all" ? "mine" : "all")} type="button">
+            <button className="bm-button bm-button--primary" onClick={() => requireReader(() => setIsAdding(true))} type="button">＋ Ajouter un livre</button>
+            <button className="bm-button bm-button--secondary" onClick={() => requireReader(() => setView(view === "all" ? "mine" : "all"))} type="button">
               {view === "all" ? "Gérer mes livres →" : "← Tous les livres"}
             </button>
           </div>
@@ -185,13 +198,14 @@ export default function BookManagementPage() {
         </section>
 
         <section className="bm-grid" aria-label="Liste des livres">
-          {shownBooks.length ? shownBooks.map((book) => <BookCard book={book} key={book.id} onDelete={setBookToDelete} onEdit={setBookToEdit} />) : <p className="bm-empty">Vous n’avez pas encore partagé de livre.</p>}
+          {shownBooks.length ? shownBooks.map((book) => <BookCard book={book} key={book.id} onDelete={(item) => requireReader(() => setBookToDelete(item))} onEdit={(item) => requireReader(() => setBookToEdit(item))} />) : <p className="bm-empty">Vous n’avez pas encore partagé de livre.</p>}
         </section>
       </main>
 
       <footer className="bm-footer"><strong>Book Club</strong><span>Share. Discuss. Discover.</span></footer>
 
       {notice && <div className="bm-notice" role="status">✓ {notice}<button onClick={() => setNotice("")} type="button">×</button></div>}
+      <GuestGate open={showGuestGate} onClose={() => setShowGuestGate(false)} onRegister={onSignIn} />
       {isAdding && <BookForm onCancel={() => setIsAdding(false)} onSave={saveNewBook} />}
       {bookToEdit && <BookForm book={bookToEdit} onCancel={() => setBookToEdit(null)} onSave={saveEditedBook} />}
       {bookToDelete && (

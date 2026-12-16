@@ -6,10 +6,10 @@ Shared repository for the Book Club application. Implement only the 13 user stor
 
 - `web/` — React web client
 - `mobile/` — Flutter mobile client
-- `backend/` — Node.js and Express REST API
+- `backend/` — Spring Boot 4 REST API (Java 21)
 - `docs/` — project documentation and team workflow
 
-MongoDB is the planned data store. Confirm the final stack and scope with the team before adding implementation dependencies.
+PostgreSQL is used by the backend. See [backend/README.md](backend/README.md) for local setup and environment variables.
 
 ## Team workflow
 
