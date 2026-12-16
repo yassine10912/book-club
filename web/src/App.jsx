@@ -1,48 +1,548 @@
-import { useEffect, useState } from "react";
-import BookValidationPage from "./BookValidationPage";
-import BookManagementPage from "./BookManagementPage";
-import AuthPage from "./auth/AuthPage";
+import { useEffect, useMemo, useState } from "react";
+import Header from "./components/Header.jsx";
+import BookCard from "./components/BookCard.jsx";
+import BookCover from "./components/BookCover.jsx";
+import EventsPages from "./pages/EventsPages.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
+import AccountsPage from "./pages/AccountsPage.jsx";
+import BookManagementPage from "./pages/BookManagementPage.jsx";
+import BookValidationPage from "./pages/BookValidationPage.jsx";
+import AuthPage from "./auth/AuthPage.jsx";
+import GuestGate from "./auth/GuestGate.jsx";
+import styles from "./App.module.css";
 
-export default function App() {
-  const [locationHash, setLocationHash] = useState(window.location.hash);
-  const [session, setSession] = useState(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem("bookclub.session") || "null");
-    } catch {
-      return null;
-    }
-  });
+const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
+
+const pageCopy = {
+  books: {
+    title: "Tous les livres",
+    subtitle:
+      "Découvrez les livres partagés par la communauté et ajoutez vos favoris.",
+  },
+  favorites: {
+    title: "Mes favoris",
+    subtitle: "Retrouvez tous les livres que vous avez mis de côté.",
+  },
+};
+
+function App() {
+  const [books, setBooks] = useState([]);
+  const [pendingBooks, setPendingBooks] = useState([]);
+  const [favoriteIds, setFavoriteIds] = useState(() => new Set());
+  const [page, setPage] = useState("books");
+  const [selectedBook, setSelectedBook] = useState(null);
+  const [toast, setToast] = useState("");
+  const [currentUser, setCurrentUser] = useState(null);
+  const [guestPromptOpen, setGuestPromptOpen] = useState(false);
 
   useEffect(() => {
-    const updateLocation = () => setLocationHash(window.location.hash);
-    window.addEventListener("hashchange", updateLocation);
-    return () => window.removeEventListener("hashchange", updateLocation);
+    const token = sessionStorage.getItem("bookclub.accessToken");
+    if (!token) {
+      chargerCatalogue();
+      return;
+    }
+    fetch(`${API_URL}/api/users/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Session expirée");
+        return response.json();
+      })
+      .then(async (account) => {
+        const user = utilisateurVersProfil(account);
+        setCurrentUser(user);
+        await chargerLivresConnectes(user, token);
+      })
+      .catch(() => {
+        sessionStorage.removeItem("bookclub.accessToken");
+        chargerCatalogue();
+      });
   }, []);
+  const publicBooks = books.filter((book) => (book.status ?? "VALIDE") === "VALIDE");
+  const favorites = useMemo(
+    () => books.filter((book) => (book.status ?? "VALIDE") === "VALIDE" && favoriteIds.has(book.id)),
+    [books, favoriteIds],
+  );
 
-  function authenticated(result) {
-    const nextSession = { token: result.accessToken, user: result.utilisateur };
-    sessionStorage.setItem("bookclub.session", JSON.stringify(nextSession));
-    setSession(nextSession);
-    window.location.hash = result.utilisateur?.role === "ADMIN" ? "#/admin" : "#/books";
+  function navigate(destination) {
+    setSelectedBook(null);
+    if (!currentUser && destination !== "books" && destination !== "auth") {
+      setGuestPromptOpen(true);
+      return;
+    }
+    if (["accounts", "validate-books", "manage-events"].includes(destination) && currentUser?.role !== "ADMIN") {
+      setToast("Cette page est réservée à l’administrateur.");
+      return;
+    }
+    if (["manage-books", "favorites"].includes(destination) && currentUser?.role === "ADMIN") {
+      setToast("Cette fonctionnalité est réservée aux lecteurs.");
+      return;
+    }
+    if (["books", "manage-books", "favorites", "events", "manage-events", "profile", "accounts", "validate-books", "auth"].includes(destination))
+      setPage(destination);
+    else setToast("Cette page sera ajoutée dans une prochaine étape.");
   }
 
-  function signOut() {
-    sessionStorage.removeItem("bookclub.session");
-    setSession(null);
-    window.location.hash = "#/books";
+  async function toggleFavorite(id) {
+    if (!currentUser) {
+      setGuestPromptOpen(true);
+      return;
+    }
+    if (currentUser.role !== "LECTEUR") {
+      setToast("Les favoris sont réservés aux lecteurs.");
+      return;
+    }
+    const current = books.find((book) => book.id === id);
+    if (!current) return;
+    const nextFavoriteState = !favoriteIds.has(id);
+    try {
+      await appelApi(`/api/lecteurs/me/favoris/${id}`, {
+        method: nextFavoriteState ? "POST" : "DELETE",
+      });
+      setFavoriteIds((ids) => {
+        const next = new Set(ids);
+        if (nextFavoriteState) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      setBooks((allBooks) => allBooks.map((book) => book.id === id
+        ? { ...book, isFavorite: nextFavoriteState }
+        : book));
+      setToast(nextFavoriteState
+        ? `« ${current.title} » a été ajouté à vos favoris.`
+        : `« ${current.title} » a été retiré de vos favoris.`);
+    } catch (error) {
+      setToast(`Impossible de modifier ce favori : ${error.message}`);
+    }
+    window.setTimeout(() => setToast(""), 2800);
   }
 
-  if (locationHash === "#/auth") {
-    return <AuthPage onAuthenticated={authenticated} onBackToCatalog={() => { window.location.hash = "#/books"; }} />;
+  async function viewReaders(book) {
+    if (!currentUser) {
+      setGuestPromptOpen(true);
+      return;
+    }
+    if (currentUser.role !== "LECTEUR") {
+      setToast("Cette fonctionnalité est réservée aux lecteurs.");
+      return;
+    }
+    try {
+      const readers = book.isMine
+        ? await appelApi(`/api/lecteurs/me/livres/${book.id}/favoris/lecteurs`)
+        : [];
+      setSelectedBook({
+        ...book,
+        readers: readers.map((reader) => ({
+          name: `${reader.prenom} ${reader.nom}`.trim(),
+          initials: `${reader.prenom?.[0] ?? ""}${reader.nom?.[0] ?? ""}`.toUpperCase(),
+          date: reader.dateAjout ? new Date(reader.dateAjout).toLocaleDateString("fr-FR") : "Date inconnue",
+          tone: "blue",
+        })),
+      });
+      setPage("readers");
+    } catch (error) {
+      setToast(`Impossible de charger les lecteurs : ${error.message}`);
+    }
   }
-  if (locationHash === "#/admin") {
-    return session?.user?.role === "ADMIN" ? <BookValidationPage /> : <BookManagementPage user={session?.user ?? null} onSignIn={() => { window.location.hash = "#/auth"; }} onSignOut={signOut} />;
+
+  async function ajouterLivre(draft) {
+    await appelApi("/api/lecteurs/me/livres", {
+      method: "POST",
+      body: JSON.stringify({ titre: draft.title, auteur: draft.author, description: draft.description }),
+    });
+    await chargerLivresConnectes(currentUser);
   }
+
+  async function modifierLivre(id, draft) {
+    await appelApi(`/api/lecteurs/me/livres/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ titre: draft.title, auteur: draft.author, description: draft.description }),
+    });
+    await chargerLivresConnectes(currentUser);
+  }
+
+  async function supprimerLivre(id) {
+    await appelApi(`/api/lecteurs/me/livres/${id}`, { method: "DELETE" });
+    await chargerLivresConnectes(currentUser);
+  }
+
+  async function deciderLivre(id, status) {
+    try {
+      await appelApi(`/api/admin/livres/${id}/${status === "VALIDE" ? "valider" : "refuser"}`, { method: "PATCH" });
+      await chargerLivresConnectes(currentUser);
+      setToast(status === "VALIDE" ? "Livre validé et publié au catalogue." : "Livre refusé.");
+    } catch (error) {
+      setToast(`La décision n’a pas pu être enregistrée : ${error.message}`);
+    }
+  }
+
+  async function appelApi(path, options = {}, token = sessionStorage.getItem("bookclub.accessToken")) {
+    const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers };
+    const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+    if (!response.ok) {
+      let message = "La requête a échoué.";
+      try {
+        const body = await response.json();
+        message = body.message || message;
+      } catch { /* Certaines réponses d'erreur n'ont pas de JSON. */ }
+      throw new Error(message);
+    }
+    if (response.status === 204) return null;
+    return response.json();
+  }
+
+  async function chargerCatalogue() {
+    try {
+      const data = await appelApi("/api/livres", {}, null);
+      setBooks(data.map((book) => convertirLivre(book, false)));
+    } catch (error) {
+      setToast(`Impossible de charger le catalogue : ${error.message}`);
+    }
+  }
+
+  async function chargerLivresConnectes(user, token) {
+    if (!user) return chargerCatalogue();
+    try {
+      const catalogue = await appelApi("/api/livres", {}, token);
+      const catalogueMap = new Map(catalogue.map((book) => [book.livreId, convertirLivre(book, false)]));
+      if (user.role === "LECTEUR") {
+        const [mesLivres, favoris] = await Promise.all([
+          appelApi("/api/lecteurs/me/livres", {}, token),
+          appelApi("/api/lecteurs/me/favoris", {}, token),
+        ]);
+        const idsFavoris = new Set(favoris.map((favori) => favori.livreId));
+        setFavoriteIds(idsFavoris);
+        for (const [id, book] of catalogueMap) {
+          catalogueMap.set(id, { ...book, isFavorite: idsFavoris.has(id) });
+        }
+        for (const favori of favoris) {
+          if (!catalogueMap.has(favori.livreId)) {
+            catalogueMap.set(favori.livreId, convertirLivre(favori, false));
+          }
+        }
+        for (const book of mesLivres) {
+          catalogueMap.set(book.id, { ...convertirLivre(book, true, user), isFavorite: idsFavoris.has(book.id) });
+        }
+        setPendingBooks([]);
+      } else if (user.role === "ADMIN") {
+        setFavoriteIds(new Set());
+        const enAttente = await appelApi("/api/admin/livres/en-attente", {}, token);
+        setPendingBooks(enAttente.map((book) => convertirLivre(book, false, null, "EN_ATTENTE")));
+      }
+      setBooks([...catalogueMap.values()]);
+    } catch (error) {
+      setToast(`Impossible de charger les livres : ${error.message}`);
+    }
+  }
+
+  const isFavoritePage = page === "favorites";
+  const isEventsPage = page === "events" || page === "manage-events";
+  const isAccountPage = page === "accounts";
+  const isBookManagementPage = page === "manage-books";
+  const isValidationPage = page === "validate-books";
+  const shownBooks = isFavoritePage ? favorites : publicBooks;
+  const copy = pageCopy[page] || pageCopy.books;
+
+  function authentifier(reponse) {
+    sessionStorage.setItem("bookclub.accessToken", reponse.accessToken);
+    setCurrentUser(utilisateurVersProfil(reponse.utilisateur));
+    chargerLivresConnectes(utilisateurVersProfil(reponse.utilisateur), reponse.accessToken);
+    setGuestPromptOpen(false);
+    setPage("books");
+    setToast(`Bienvenue, ${reponse.utilisateur.prenom} !`);
+    window.setTimeout(() => setToast(""), 2800);
+  }
+
+  function deconnecter() {
+    sessionStorage.removeItem("bookclub.accessToken");
+    setCurrentUser(null);
+    setPendingBooks([]);
+    setFavoriteIds(new Set());
+    chargerCatalogue();
+    setPage("books");
+    setToast("Vous êtes maintenant en mode visiteur.");
+  }
+
+  if (page === "auth") {
+    return <AuthPage onAuthenticated={authentifier} onBackToCatalog={() => setPage("books")} />;
+  }
+
   return (
-    <BookManagementPage
-      user={session?.user ?? null}
-      onSignIn={() => { window.location.hash = "#/auth"; }}
-      onSignOut={signOut}
-    />
+    <div className={styles.appShell}>
+      <Header
+        page={page}
+        onNavigate={navigate}
+        user={currentUser}
+        isAdmin={currentUser?.role === "ADMIN"}
+        onLogout={deconnecter}
+      />
+      <main>
+        {isBookManagementPage ? (
+          <BookManagementPage
+            books={books}
+            onAdd={ajouterLivre}
+            onEdit={modifierLivre}
+            onDelete={supprimerLivre}
+          />
+        ) : isValidationPage ? (
+          <BookValidationPage
+            books={pendingBooks}
+            onApprove={(id) => deciderLivre(id, "VALIDE")}
+            onReject={(id) => deciderLivre(id, "REFUSE")}
+          />
+        ) : isEventsPage ? (
+          <EventsPages
+            mode={page === "manage-events" ? "admin" : "public"}
+            onNavigate={navigate}
+          />
+        ) : page === "profile" ? (
+          <ProfilePage
+            user={currentUser}
+            onSave={setCurrentUser}
+            onCancel={() => setToast("")}
+          />
+        ) : isAccountPage ? (
+          <AccountsPage admin={currentUser} users={[]} />
+        ) : page === "readers" && selectedBook ? (
+          <ReaderPage book={selectedBook} onBack={() => navigate("books")} />
+        ) : (
+          <>
+            <section className={styles.hero}>
+              <div>
+                <p className={styles.eyebrow}>
+                  LA BIBLIOTHÈQUE DE LA COMMUNAUTÉ
+                </p>
+                <h1>{copy.title}</h1>
+                <p>{currentUser ? copy.subtitle : "Parcourez le catalogue librement. Inscrivez-vous pour utiliser les autres fonctionnalités."}</p>
+              </div>
+              <span className={styles.heroCount}>
+                {isFavoritePage
+                  ? `${favorites.length} favoris`
+                  : `${publicBooks.length} livres partagés`}
+              </span>
+              <div className={styles.heroMark} aria-hidden="true">
+                ♧
+              </div>
+            </section>
+            {isFavoritePage ? (
+              <section className={styles.content}>
+                {shownBooks.length ? (
+                  <div className={styles.bookList}>
+                    {shownBooks.map((book) => (
+                      <BookCard
+                        key={book.id}
+                        book={book}
+                        favoriteView
+                        onToggleFavorite={toggleFavorite}
+                        onViewReaders={viewReaders}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState onBrowse={() => navigate("books")} />
+                )}
+              </section>
+            ) : (
+              <section className={`${styles.content} ${styles.catalogLayout}`}>
+                <aside className={styles.catalogIntro}>
+                  <span className={styles.introIcon}>✦</span>
+                  <h2>Une lecture à partager ?</h2>
+                  <p>
+                    Vos prochains coups de cœur commencent ici. Explorez les
+                    livres de la communauté et gardez ceux qui vous inspirent.
+                  </p>
+                  <button onClick={() => navigate("favorites")}>
+                    Voir mes favoris <span>→</span>
+                  </button>
+                </aside>
+                <div className={styles.catalog}>
+                  <div className={styles.sectionHeading}>
+                    <div>
+                      <h2>La sélection de la communauté</h2>
+                      <p>Des livres partagés par nos lecteurs</p>
+                    </div>
+                    <span>{publicBooks.length} livres</span>
+                  </div>
+                  <div className={styles.bookList}>
+                    {shownBooks.map((book) => (
+                      <BookCard
+                        key={book.id}
+                        book={book}
+                        onToggleFavorite={toggleFavorite}
+                        onViewReaders={viewReaders}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </main>
+      <Footer />
+      {toast && (
+        <div role="status" className={styles.toast}>
+          <span>✓</span>
+          {toast}
+          <button aria-label="Fermer" onClick={() => setToast("")}>
+            ×
+          </button>
+        </div>
+      )}
+      <GuestGate
+        open={guestPromptOpen}
+        onClose={() => setGuestPromptOpen(false)}
+        onRegister={() => {
+          setGuestPromptOpen(false);
+          setPage("auth");
+        }}
+      />
+    </div>
   );
 }
+
+function utilisateurVersProfil(utilisateur) {
+  return {
+    id: utilisateur.id,
+    firstName: utilisateur.prenom,
+    lastName: utilisateur.nom,
+    email: utilisateur.email,
+    role: utilisateur.role,
+  };
+}
+
+function convertirLivre(livre, isMine, user, statusOverride) {
+  const title = livre.titre;
+  const author = livre.auteur;
+  const coverTone = ["blue", "gold", "sage", "teal"][Number(livre.id ?? livre.livreId) % 4];
+  const status = statusOverride ?? livre.statut ?? "VALIDE";
+  const submitter = livre.lecteurPrenom
+    ? `${livre.lecteurPrenom} ${livre.lecteurNom ?? ""}`.trim()
+    : user ? `${user.firstName} ${user.lastName}`.trim() : author;
+  return {
+    id: livre.id ?? livre.livreId,
+    title,
+    author,
+    description: livre.description,
+    submittedBy: submitter,
+    submittedAt: livre.dateSoumission ? new Date(livre.dateSoumission).toLocaleDateString("fr-FR") : "Date non renseignée",
+    status,
+    isMine,
+    isFavorite: false,
+    cover: title?.slice(0, 2).toUpperCase() ?? "LI",
+    coverTone,
+    color: "#78566d",
+    rating: "—",
+    reviewCount: 0,
+    readers: [],
+    coverGradient: { from: "#78566d", to: "#3d2942" },
+  };
+}
+
+function ReaderPage({ book, onBack }) {
+  return (
+    <>
+      <section className={styles.hero}>
+        <div>
+          <button className={styles.backButton} onClick={onBack}>
+            ← Retour aux livres
+          </button>
+          <p className={styles.eyebrow}>UN LIVRE DE LA COMMUNAUTÉ</p>
+          <h1>{book.title}</h1>
+          <p>
+            {book.isMine ? "Votre livre" : `Ajouté par ${book.submittedBy ?? book.author}`} ·{" "}
+            {book.description}
+          </p>
+        </div>
+        <span className={styles.heroCount}>{book.readers.length} lecteurs</span>
+        <div className={styles.heroMark} aria-hidden="true">
+          ♧
+        </div>
+      </section>
+      <section className={`${styles.content} ${styles.readerLayout}`}>
+        <article className={styles.bookDetails}>
+          <div className={styles.largeCover}>
+            <BookCover book={book} large />
+          </div>
+          <span className={styles.mineTag}>
+            {book.isMine ? "Ajouté par vous" : `Ajouté par ${book.author}`}
+          </span>
+          <h2>{book.title}</h2>
+          <p>{book.description}</p>
+          <p className={styles.detailRating}>
+            ★ {book.rating} · {book.reviewCount} avis
+          </p>
+        </article>
+        <article className={styles.readersPanel}>
+          <div className={styles.readersHeading}>
+            <div>
+              <h2>Lecteurs ayant ajouté ce livre à leurs favoris</h2>
+              <p>Voici les membres de la communauté qui ont retenu ce livre.</p>
+            </div>
+            <span>{book.readers.length}</span>
+          </div>
+          {book.readers.length ? (
+            <ul className={styles.readerList}>
+              {book.readers.map((reader) => (
+                <li key={reader.name}>
+                  <span
+                    className={`${styles.avatar} ${styles[`avatar${reader.tone}`]}`}
+                  >
+                    {reader.initials}
+                  </span>
+                  <div>
+                    <strong>{reader.name}</strong>
+                    <small>Ajouté le {reader.date}</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.noReaders}>
+              Aucun lecteur n’a encore ajouté ce livre à ses favoris.
+            </p>
+          )}
+        </article>
+      </section>
+    </>
+  );
+}
+
+function EmptyState({ onBrowse }) {
+  return (
+    <div className={styles.emptyState}>
+      <span>♡</span>
+      <h2>Votre liste est encore vide</h2>
+      <p>
+        Parcourez les livres et ajoutez ceux que vous souhaitez retrouver ici.
+      </p>
+      <button onClick={onBrowse}>Découvrir les livres</button>
+    </div>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className={styles.footer}>
+      <div className={styles.bookshelf} aria-hidden="true">
+        {Array.from({ length: 24 }, (_, i) => (
+          <i
+            key={i}
+            style={{
+              height: `${26 + ((i * 17) % 39)}px`,
+              background: [
+                "#153e78",
+                "#d27d37",
+                "#387467",
+                "#812e52",
+                "#4e70c0",
+                "#dda34c",
+              ][i % 6],
+            }}
+          />
+        ))}
+      </div>
+      <span>Book Club · Share. Discuss. Discover.</span>
+    </footer>
+  );
+}
+
+export default App;

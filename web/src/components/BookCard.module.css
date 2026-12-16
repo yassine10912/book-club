@@ -1,0 +1,152 @@
+.card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #eee8dc;
+  border-radius: 15px;
+  box-shadow: 0 4px 12px #26354b0b;
+  min-height: 100px;
+}
+.cover {
+  width: 48px;
+  height: 66px;
+  flex: 0 0 48px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-family: Georgia, serif;
+  font-size: 25px;
+  font-weight: 700;
+  box-shadow: 3px 4px 8px #1b31522a;
+  position: relative;
+  overflow: hidden;
+}
+.cover:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 5px;
+  border-left: 1px solid #ffffff59;
+  border-right: 1px solid #ffffff29;
+}
+.cover span {
+  z-index: 1;
+}
+.blue {
+  background: linear-gradient(135deg, #4d79e8, #183f8a);
+}
+.gold {
+  background: linear-gradient(135deg, #eab36c, #c47736);
+}
+.sage {
+  background: linear-gradient(135deg, #80a78c, #356650);
+}
+.teal {
+  background: linear-gradient(135deg, #49b9ad, #0f777b);
+}
+.info {
+  flex: 1;
+  min-width: 0;
+}
+.info h3 {
+  margin: 0 0 3px;
+  color: #163c72;
+  font-size: 15px;
+}
+.author,
+.description,
+.rating {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.author {
+  color: #79869a;
+}
+.description {
+  color: #37465b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rating {
+  color: #bd7839;
+  margin-top: 3px;
+}
+.rating span {
+  color: #d58a3e;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 142px;
+}
+.addButton,
+.removeButton,
+.detailButton {
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.addButton:hover,
+.removeButton:hover,
+.detailButton:hover {
+  transform: translateY(-1px);
+}
+.addButton {
+  background: #155c9f;
+  color: #fff;
+  border: 1px solid #155c9f;
+}
+.removeButton {
+  background: #fff;
+  color: #bd5656;
+  border: 1px solid #dc7c77;
+}
+.detailButton {
+  background: #fff;
+  color: #155c9f;
+  border: 1px solid #3477b5;
+}
+.mineTag {
+  align-self: flex-end;
+  background: #e8f0e7;
+  color: #55785c;
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .card {
+    gap: 11px;
+    padding: 12px;
+  }
+  .cover {
+    width: 42px;
+    height: 58px;
+    flex-basis: 42px;
+  }
+  .actions {
+    min-width: 105px;
+  }
+  .addButton,
+  .removeButton,
+  .detailButton {
+    font-size: 10px;
+    padding: 7px 8px;
+  }
+  .description {
+    white-space: normal;
+  }
+}

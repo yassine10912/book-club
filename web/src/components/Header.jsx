@@ -1,0 +1,60 @@
+import styles from "./Header.module.css";
+
+const navItems = [
+  { id: "books", label: "Livres", icon: "▣" },
+  { id: "manage-books", label: "Mes livres", icon: "▤" },
+  { id: "favorites", label: "Mes favoris", icon: "♡" },
+  { id: "events", label: "Événements", icon: "▦" },
+  { id: "groups", label: "Groupes", icon: "♧" },
+  { id: "profile", label: "Profil", icon: "♙" },
+];
+
+export default function Header({ page, onNavigate, user, isAdmin = false, onLogout }) {
+  const visibleNavItems = isAdmin
+    ? [...navItems.filter((item) => !["manage-books", "favorites"].includes(item.id)), { id: "manage-events", label: "Gérer les événements", icon: "✎" }, { id: "validate-books", label: "Livres à valider", icon: "✓" }, { id: "accounts", label: "Comptes", icon: "♙" }]
+    : navItems;
+
+  return (
+    <header className={styles.header}>
+      <a
+        className={styles.brand}
+        href="#livres"
+        onClick={(event) => {
+          event.preventDefault();
+          onNavigate("books");
+        }}
+        aria-label="Book Club, accueil"
+      >
+        <span className={styles.brandIcon}>▣</span>
+        <span>
+          Book <b>Club</b>
+        </span>
+      </a>
+      <nav className={styles.nav} aria-label="Navigation principale">
+        {visibleNavItems.map((item) => (
+          <button
+            key={item.id}
+            className={`${styles.navItem} ${page === item.id ? styles.active : ""}`}
+            onClick={() => onNavigate(item.id)}
+          >
+            <span aria-hidden="true">{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      <div className={styles.account}>
+        {user ? (
+          <>
+            <span>Bienvenue, {user.firstName}</span>
+            <button className={styles.logout} onClick={onLogout}>Se déconnecter</button>
+          </>
+        ) : (
+          <>
+            <span>Mode visiteur</span>
+            <button className={styles.logout} onClick={() => onNavigate("auth")}>S’inscrire / Se connecter</button>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}
