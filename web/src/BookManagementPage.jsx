@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { readingStatuses, getReadingStatus, updateReadingStatus, removeReadingStatus, readStoredValue, storeValue } from "./readingStatus";
 import "./BookManagementPage.css";
 
 const initialBooks = [
@@ -90,7 +91,7 @@ function BookForm({ book, onCancel, onSave }) {
   );
 }
 
-function BookCard({ book, onEdit, onDelete }) {
+function BookCard({ book, onEdit, onDelete, readingStatus, onReadingStatusChange }) {
   return (
     <article className="bm-card">
       <div className="bm-cover" style={{ backgroundColor: book.color }}>
@@ -102,6 +103,12 @@ function BookCard({ book, onEdit, onDelete }) {
         <h3>{book.title}</h3>
         {book.author && <p className="bm-author">{book.author}</p>}
         <p className="bm-description">{book.description}</p>
+        <label className="bm-reading-status">
+          État de lecture
+          <select value={readingStatus} onChange={(event) => onReadingStatusChange(book.id, event.target.value)}>
+            {readingStatuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
         {book.owner === "vous" ? (
           <div className="bm-card-actions">
             <span className="bm-favorite">♥ Dans vos favoris</span>
@@ -119,7 +126,15 @@ function BookCard({ book, onEdit, onDelete }) {
 }
 
 export default function BookManagementPage() {
-  const [books, setBooks] = useState(initialBooks);
+  const [books, setBooks] = useState(() => readStoredValue("book-club.books.v1", initialBooks));
+  const [statuses, setStatuses] = useState(() => readStoredValue("book-club.reading-status.v1", {}));
+
+  useEffect(() => { storeValue("book-club.books.v1", books); }, [books]);
+  useEffect(() => { storeValue("book-club.reading-status.v1", statuses); }, [statuses]);
+
+  function changeReadingStatus(bookId, value) {
+    setStatuses((previous) => updateReadingStatus(previous, bookId, value));
+  }
   const [view, setView] = useState("all");
   const [bookToEdit, setBookToEdit] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -145,6 +160,7 @@ export default function BookManagementPage() {
 
   function removeBook() {
     setBooks(books.filter((book) => book.id !== bookToDelete.id));
+    setStatuses((previous) => removeReadingStatus(previous, bookToDelete.id));
     setBookToDelete(null);
     setNotice("Votre livre a été supprimé.");
   }
@@ -185,7 +201,7 @@ export default function BookManagementPage() {
         </section>
 
         <section className="bm-grid" aria-label="Liste des livres">
-          {shownBooks.length ? shownBooks.map((book) => <BookCard book={book} key={book.id} onDelete={setBookToDelete} onEdit={setBookToEdit} />) : <p className="bm-empty">Vous n’avez pas encore partagé de livre.</p>}
+          {shownBooks.length ? shownBooks.map((book) => <BookCard book={book} key={book.id} onDelete={setBookToDelete} onEdit={setBookToEdit} readingStatus={getReadingStatus(statuses, book.id)} onReadingStatusChange={changeReadingStatus} />) : <p className="bm-empty">Vous n’avez pas encore partagé de livre.</p>}
         </section>
       </main>
 
