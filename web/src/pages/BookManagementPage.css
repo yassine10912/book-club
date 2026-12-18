@@ -17,3 +17,6 @@
 .bm-pending, .bm-rejected { width: fit-content; border-radius: 99px; padding: 5px 8px; font-size: 9px; }
 .bm-pending { background: #fdf3e1; color: #9a6a1f; }
 .bm-rejected { background: #fff0ed; color: #b14b3f; }
+.bm-reading-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; color: #38584e; font-size: 11px; font-weight: 700; }
+.bm-reading-status select { max-width: 100%; padding: 5px 8px; border: 1px solid #dce5dd; border-radius: 6px; background: #fbfcfa; color: #173d55; font: inherit; cursor: pointer; }
+.bm-reading-status select:focus-visible { outline: 2px solid #37877d; outline-offset: 2px; }
