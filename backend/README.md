@@ -19,3 +19,16 @@ expects it at `http://localhost:8080`; set `VITE_API_URL` in the web app to
 change that address.
 
 Registration: `POST /api/auth/register`. Login: `POST /api/auth/login`.
+
+## Reader book features
+
+All reader endpoints require a reader JWT. Reading status is stored per
+reader/book pair in PostgreSQL; a book without a saved status is shown as
+`A_LIRE` by the client.
+
+- `GET /api/lecteurs/me/statuts-lecture` returns the connected reader's saved
+  statuses.
+- `PUT /api/lecteurs/me/livres/{livreId}/statut-lecture` accepts
+  `{"statut":"A_LIRE"}`, `{"statut":"EN_COURS"}`, or
+  `{"statut":"TERMINE"}` and creates or updates that reader's status.
+- Only validated books can receive a reading status.

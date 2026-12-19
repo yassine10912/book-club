@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { readingStatuses } from "../readingStatus.js";
 import "./BookManagementPage.css";
 
 const EMPTY_BOOK = { title: "", author: "", description: "" };
@@ -50,7 +51,7 @@ function BookForm({ book, onCancel, onSave }) {
   );
 }
 
-function BookCard({ book, onEdit, onDelete }) {
+function BookCard({ book, onEdit, onDelete, readingStatus, onReadingStatusChange }) {
   const owner = book.isMine ? "vous" : book.submittedBy ?? book.author;
   const status = book.status ?? "VALIDE";
 
@@ -65,6 +66,18 @@ function BookCard({ book, onEdit, onDelete }) {
         <h3>{book.title}</h3>
         <p className="bm-author">{book.author}</p>
         <p className="bm-description">{book.description}</p>
+        {status === "VALIDE" && (
+          <label className="bm-reading-status">
+            État de lecture
+            <select
+              aria-label={`État de lecture pour ${book.title}`}
+              value={readingStatus ?? "A_LIRE"}
+              onChange={(event) => onReadingStatusChange(book.id, event.target.value)}
+            >
+              {readingStatuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        )}
         <div className="bm-card-actions">
           {status === "EN_ATTENTE" ? (
             <span className="bm-pending">En attente de validation</span>
@@ -85,7 +98,7 @@ function BookCard({ book, onEdit, onDelete }) {
   );
 }
 
-export default function BookManagementPage({ books, onAdd, onEdit, onDelete }) {
+export default function BookManagementPage({ books, readingStatuses, onAdd, onEdit, onDelete, onReadingStatusChange }) {
   const [view, setView] = useState("mine");
   const [bookToEdit, setBookToEdit] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -146,7 +159,23 @@ export default function BookManagementPage({ books, onAdd, onEdit, onDelete }) {
         </section>
         <section className="bm-grid" aria-label="Liste des livres">
           {shownBooks.length
-            ? shownBooks.map((book) => <BookCard book={book} key={book.id} onDelete={setBookToDelete} onEdit={setBookToEdit} />)
+            ? shownBooks.map((book) => (
+              <BookCard
+                book={book}
+                key={book.id}
+                onDelete={setBookToDelete}
+                onEdit={setBookToEdit}
+                readingStatus={readingStatuses?.[book.id]}
+                onReadingStatusChange={async (id, status) => {
+                  try {
+                    await onReadingStatusChange(id, status);
+                    setNotice("État de lecture enregistré.");
+                  } catch (error) {
+                    setNotice(`Impossible d’enregistrer l’état : ${error.message}`);
+                  }
+                }}
+              />
+            ))
             : <p className="bm-empty">Vous n’avez pas encore partagé de livre.</p>}
         </section>
       </main>

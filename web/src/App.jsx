@@ -29,6 +29,7 @@ function App() {
   const [books, setBooks] = useState([]);
   const [pendingBooks, setPendingBooks] = useState([]);
   const [favoriteIds, setFavoriteIds] = useState(() => new Set());
+  const [readingStatuses, setReadingStatuses] = useState({});
   const [page, setPage] = useState("books");
   const [selectedBook, setSelectedBook] = useState(null);
   const [toast, setToast] = useState("");
@@ -164,6 +165,21 @@ function App() {
     await chargerLivresConnectes(currentUser);
   }
 
+  async function modifierStatutLecture(livreId, statut) {
+    try {
+      const resultat = await appelApi(`/api/lecteurs/me/livres/${livreId}/statut-lecture`, {
+        method: "PUT",
+        body: JSON.stringify({ statut }),
+      });
+      setReadingStatuses((statuts) => ({ ...statuts, [resultat.livreId]: resultat.statut }));
+      setToast("État de lecture enregistré.");
+    } catch (error) {
+      setToast(`Impossible d’enregistrer l’état de lecture : ${error.message}`);
+      throw error;
+    }
+    window.setTimeout(() => setToast(""), 2800);
+  }
+
   async function deciderLivre(id, status) {
     try {
       await appelApi(`/api/admin/livres/${id}/${status === "VALIDE" ? "valider" : "refuser"}`, { method: "PATCH" });
@@ -204,10 +220,12 @@ function App() {
       const catalogue = await appelApi("/api/livres", {}, token);
       const catalogueMap = new Map(catalogue.map((book) => [book.livreId, convertirLivre(book, false)]));
       if (user.role === "LECTEUR") {
-        const [mesLivres, favoris] = await Promise.all([
+        const [mesLivres, favoris, statutsLecture] = await Promise.all([
           appelApi("/api/lecteurs/me/livres", {}, token),
           appelApi("/api/lecteurs/me/favoris", {}, token),
+          appelApi("/api/lecteurs/me/statuts-lecture", {}, token),
         ]);
+        setReadingStatuses(Object.fromEntries(statutsLecture.map(({ livreId, statut }) => [livreId, statut])));
         const idsFavoris = new Set(favoris.map((favori) => favori.livreId));
         setFavoriteIds(idsFavoris);
         for (const [id, book] of catalogueMap) {
@@ -224,6 +242,7 @@ function App() {
         setPendingBooks([]);
       } else if (user.role === "ADMIN") {
         setFavoriteIds(new Set());
+        setReadingStatuses({});
         const enAttente = await appelApi("/api/admin/livres/en-attente", {}, token);
         setPendingBooks(enAttente.map((book) => convertirLivre(book, false, null, "EN_ATTENTE")));
       }
@@ -256,6 +275,7 @@ function App() {
     setCurrentUser(null);
     setPendingBooks([]);
     setFavoriteIds(new Set());
+    setReadingStatuses({});
     chargerCatalogue();
     setPage("books");
     setToast("Vous êtes maintenant en mode visiteur.");
@@ -295,9 +315,11 @@ function App() {
         {isBookManagementPage ? (
           <BookManagementPage
             books={books}
+            readingStatuses={readingStatuses}
             onAdd={ajouterLivre}
             onEdit={modifierLivre}
             onDelete={supprimerLivre}
+            onReadingStatusChange={modifierStatutLecture}
           />
         ) : isValidationPage ? (
           <BookValidationPage
@@ -350,6 +372,8 @@ function App() {
                         favoriteView
                         onToggleFavorite={toggleFavorite}
                         onViewReaders={viewReaders}
+                        readingStatus={readingStatuses[book.id]}
+                        onReadingStatusChange={currentUser?.role === "LECTEUR" ? modifierStatutLecture : undefined}
                       />
                     ))}
                   </div>
@@ -385,6 +409,8 @@ function App() {
                         book={book}
                         onToggleFavorite={toggleFavorite}
                         onViewReaders={viewReaders}
+                        readingStatus={readingStatuses[book.id]}
+                        onReadingStatusChange={currentUser?.role === "LECTEUR" ? modifierStatutLecture : undefined}
                       />
                     ))}
                   </div>

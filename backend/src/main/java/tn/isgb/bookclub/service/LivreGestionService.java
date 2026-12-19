@@ -15,6 +15,7 @@ import tn.isgb.bookclub.exception.RequeteInvalideException;
 import tn.isgb.bookclub.model.Livre;
 import tn.isgb.bookclub.model.StatutLivre;
 import tn.isgb.bookclub.repository.FavoriRepository;
+import tn.isgb.bookclub.repository.LectureRepository;
 import tn.isgb.bookclub.repository.LecteurRepository;
 import tn.isgb.bookclub.repository.LivreRepository;
 
@@ -30,6 +31,9 @@ public class LivreGestionService {
 
     @Autowired
     private FavoriRepository favoriRepository;
+
+    @Autowired
+    private LectureRepository lectureRepository;
 
     /** Retourne les livres d'un lecteur, y compris ceux qui attendent une décision. */
     @Transactional(readOnly = true)
@@ -75,6 +79,7 @@ public class LivreGestionService {
         verifierProprietaire(livre, lecteurId);
 
         favoriRepository.deleteByLivre_Id(livreId);
+        lectureRepository.deleteByLivre_Id(livreId);
         livreRepository.delete(livre);
     }
 

@@ -1,10 +1,13 @@
 import styles from "./BookCard.module.css";
+import { readingStatuses } from "../readingStatus.js";
 
 export default function BookCard({
   book,
   favoriteView = false,
   onToggleFavorite,
   onViewReaders,
+  readingStatus,
+  onReadingStatusChange,
 }) {
   return (
     <article className={styles.card}>
@@ -24,6 +27,24 @@ export default function BookCard({
           <span aria-hidden="true">★</span> {book.rating} · {book.reviewCount}{" "}
           avis
         </p>
+        {onReadingStatusChange && (
+          <label className={styles.readingStatus}>
+            État de lecture
+            <select
+              aria-label={`État de lecture pour ${book.title}`}
+              value={readingStatus ?? "A_LIRE"}
+              onChange={async (event) => {
+                try {
+                  await onReadingStatusChange(book.id, event.target.value);
+                } catch {
+                  // App displays the API error and the controlled value reverts.
+                }
+              }}
+            >
+              {readingStatuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <div className={styles.actions}>
         {favoriteView ? (
