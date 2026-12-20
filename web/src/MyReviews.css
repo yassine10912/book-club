@@ -90,6 +90,7 @@
   font-size: 0.62rem;
   font-weight: 600;
   line-height: 1.2;
+  background: linear-gradient(145deg, #315879, #17334d);
 }
 
 .card__main {
@@ -275,3 +276,8 @@
     width: 72px;
   }
 }
+
+.review__byline { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.review__byline > span:last-child { color: var(--muted); font-size: 0.82rem; }
+.counter { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.75rem; text-align: right; }
+.btn:disabled { cursor: wait; opacity: 0.65; }

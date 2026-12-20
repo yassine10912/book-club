@@ -9,6 +9,7 @@ import BookManagementPage from "./pages/BookManagementPage.jsx";
 import BookValidationPage from "./pages/BookValidationPage.jsx";
 import AuthPage from "./auth/AuthPage.jsx";
 import GuestGate from "./auth/GuestGate.jsx";
+import MyReviews from "./MyReviews.jsx";
 import styles from "./App.module.css";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
@@ -77,7 +78,11 @@ function App() {
       setToast("Cette fonctionnalité est réservée aux lecteurs.");
       return;
     }
-    if (["books", "manage-books", "favorites", "events", "manage-events", "profile", "accounts", "validate-books", "auth"].includes(destination))
+    if (destination === "my-reviews" && currentUser?.role !== "LECTEUR") {
+      setToast("Les avis sont réservés aux lecteurs.");
+      return;
+    }
+    if (["books", "manage-books", "favorites", "my-reviews", "events", "manage-events", "profile", "accounts", "validate-books", "auth"].includes(destination))
       setPage(destination);
     else setToast("Cette page sera ajoutée dans une prochaine étape.");
   }
@@ -126,11 +131,13 @@ function App() {
       return;
     }
     try {
-      const readers = book.isMine
-        ? await appelApi(`/api/lecteurs/me/livres/${book.id}/favoris/lecteurs`)
-        : [];
+      const [readers, reviews] = await Promise.all([
+        book.isMine ? appelApi(`/api/lecteurs/me/livres/${book.id}/favoris/lecteurs`) : Promise.resolve([]),
+        appelApi(`/api/livres/${book.id}/avis`, {}, null),
+      ]);
       setSelectedBook({
         ...book,
+        reviews,
         readers: readers.map((reader) => ({
           name: `${reader.prenom} ${reader.nom}`.trim(),
           initials: `${reader.prenom?.[0] ?? ""}${reader.nom?.[0] ?? ""}`.toUpperCase(),
@@ -142,6 +149,18 @@ function App() {
     } catch (error) {
       setToast(`Impossible de charger les lecteurs : ${error.message}`);
     }
+  }
+
+  async function publierAvis(livreId, note, commentaire) {
+    const avis = await appelApi(`/api/lecteurs/me/livres/${livreId}/avis`, {
+      method: "POST",
+      body: JSON.stringify({ note, commentaire }),
+    });
+    setSelectedBook((book) => book?.id === livreId
+      ? { ...book, reviews: [avis, ...(book.reviews ?? [])] }
+      : book);
+    setToast("Votre avis a été publié.");
+    window.setTimeout(() => setToast(""), 2800);
   }
 
   async function ajouterLivre(draft) {
@@ -312,7 +331,9 @@ function App() {
         onLogout={deconnecter}
       />
       <main>
-        {isBookManagementPage ? (
+        {page === "my-reviews" ? (
+          <MyReviews />
+        ) : isBookManagementPage ? (
           <BookManagementPage
             books={books}
             readingStatuses={readingStatuses}
@@ -341,7 +362,7 @@ function App() {
         ) : isAccountPage ? (
           <AccountsPage admin={currentUser} users={[]} />
         ) : page === "readers" && selectedBook ? (
-          <ReaderPage book={selectedBook} onBack={() => navigate("books")} />
+          <ReaderPage book={selectedBook} user={currentUser} onSubmitReview={publierAvis} onBack={() => navigate("books")} />
         ) : (
           <>
             <section className={styles.hero}>
@@ -485,7 +506,34 @@ function convertirLivre(livre, isMine, user, statusOverride) {
   };
 }
 
-function ReaderPage({ book, onBack }) {
+function ReaderPage({ book, user, onSubmitReview, onBack }) {
+  const [reviewDraft, setReviewDraft] = useState({ note: 0, commentaire: "" });
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const ownReview = book.reviews?.find((review) => review.lecteurId === user?.id);
+
+  async function submitReview(event) {
+    event.preventDefault();
+    if (reviewDraft.note < 1) {
+      setReviewError("Choisissez une note entre 1 et 5.");
+      return;
+    }
+    if (reviewDraft.commentaire.trim().length < 10) {
+      setReviewError("Votre avis doit contenir au moins 10 caractères.");
+      return;
+    }
+    setReviewSaving(true);
+    setReviewError("");
+    try {
+      await onSubmitReview(book.id, reviewDraft.note, reviewDraft.commentaire.trim());
+      setReviewDraft({ note: 0, commentaire: "" });
+    } catch (error) {
+      setReviewError(error.message || "Impossible de publier votre avis.");
+    } finally {
+      setReviewSaving(false);
+    }
+  }
+
   return (
     <>
       <section className={styles.hero}>
@@ -516,7 +564,9 @@ function ReaderPage({ book, onBack }) {
           <h2>{book.title}</h2>
           <p>{book.description}</p>
           <p className={styles.detailRating}>
-            ★ {book.rating} · {book.reviewCount} avis
+            ★ {book.reviews?.length
+              ? (book.reviews.reduce((sum, review) => sum + review.note, 0) / book.reviews.length).toFixed(1).replace(".", ",")
+              : "—"} · {book.reviews?.length ?? 0} avis
           </p>
         </article>
         <article className={styles.readersPanel}>
@@ -549,6 +599,46 @@ function ReaderPage({ book, onBack }) {
             </p>
           )}
         </article>
+      </section>
+      <section className={`${styles.content} ${styles.reviewsPanel}`} aria-labelledby="book-reviews-title">
+        <div className={styles.readersHeading}>
+          <div><h2 id="book-reviews-title">Avis des lecteurs</h2><p>Les avis partagés par la communauté pour ce livre.</p></div>
+          <span>{book.reviews?.length ?? 0}</span>
+        </div>
+        {user?.role === "LECTEUR" && !ownReview && (
+          <form className={styles.reviewForm} onSubmit={submitReview}>
+            <label>Votre note</label>
+            <div className={styles.reviewStars} role="radiogroup" aria-label="Votre note sur 5">
+              {[1, 2, 3, 4, 5].map((note) => (
+                <button key={note} type="button" role="radio" aria-checked={reviewDraft.note === note}
+                  aria-label={`${note} sur 5`} onClick={() => setReviewDraft((draft) => ({ ...draft, note }))}>
+                  {note <= reviewDraft.note ? "★" : "☆"}
+                </button>
+              ))}
+            </div>
+            <label htmlFor="new-book-review">Votre avis</label>
+            <textarea id="new-book-review" rows={4} maxLength={1000} value={reviewDraft.commentaire}
+              onChange={(event) => setReviewDraft((draft) => ({ ...draft, commentaire: event.target.value }))}
+              placeholder="Partagez votre opinion avec les autres lecteurs." />
+            <small>{reviewDraft.commentaire.length} / 1000</small>
+            {reviewError && <p className={styles.reviewError} role="alert">{reviewError}</p>}
+            <button className={styles.reviewSubmit} disabled={reviewSaving} type="submit">
+              {reviewSaving ? "Publication…" : "Publier mon avis"}
+            </button>
+          </form>
+        )}
+        {ownReview && <p className={styles.ownReviewHint}>Vous avez déjà publié un avis. Vous pouvez le modifier depuis « Mes avis ».</p>}
+        {book.reviews?.length ? (
+          <ul className={styles.reviewList}>
+            {book.reviews.map((review) => (
+              <li key={review.avisId}>
+                <div><strong>{review.lecteurPrenom} {review.lecteurNom}</strong><span>{"★".repeat(review.note)}{"☆".repeat(5 - review.note)}</span></div>
+                <p>{review.commentaire}</p>
+                <small>{new Date(review.dateModification ?? review.datePublication).toLocaleDateString("fr-FR")}</small>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={styles.noReaders}>Aucun avis pour le moment. Soyez le premier à partager votre lecture.</p>}
       </section>
     </>
   );

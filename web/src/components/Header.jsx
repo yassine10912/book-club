@@ -4,6 +4,7 @@ const navItems = [
   { id: "books", label: "Livres", icon: "▣" },
   { id: "manage-books", label: "Mes livres", icon: "▤" },
   { id: "favorites", label: "Mes favoris", icon: "♡" },
+  { id: "my-reviews", label: "Mes avis", icon: "★" },
   { id: "events", label: "Événements", icon: "▦" },
   { id: "groups", label: "Groupes", icon: "♧" },
   { id: "profile", label: "Profil", icon: "♙" },
@@ -11,7 +12,7 @@ const navItems = [
 
 export default function Header({ page, onNavigate, user, isAdmin = false, onLogout }) {
   const visibleNavItems = isAdmin
-    ? [...navItems.filter((item) => !["manage-books", "favorites"].includes(item.id)), { id: "manage-events", label: "Gérer les événements", icon: "✎" }, { id: "validate-books", label: "Livres à valider", icon: "✓" }, { id: "accounts", label: "Comptes", icon: "♙" }]
+    ? [...navItems.filter((item) => !["manage-books", "favorites", "my-reviews"].includes(item.id)), { id: "manage-events", label: "Gérer les événements", icon: "✎" }, { id: "validate-books", label: "Livres à valider", icon: "✓" }, { id: "accounts", label: "Comptes", icon: "♙" }]
     : navItems;
 
   return (

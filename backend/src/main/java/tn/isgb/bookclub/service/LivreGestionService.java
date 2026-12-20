@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tn.isgb.bookclub.dto.LivreDto;
 import tn.isgb.bookclub.dto.LivreRequest;
+import tn.isgb.bookclub.repository.AvisRepository;
 import tn.isgb.bookclub.exception.AccesRefuseException;
 import tn.isgb.bookclub.exception.RequeteInvalideException;
 import tn.isgb.bookclub.model.Livre;
@@ -34,6 +35,9 @@ public class LivreGestionService {
 
     @Autowired
     private LectureRepository lectureRepository;
+
+    @Autowired
+    private AvisRepository avisRepository;
 
     /** Retourne les livres d'un lecteur, y compris ceux qui attendent une décision. */
     @Transactional(readOnly = true)
@@ -80,6 +84,7 @@ public class LivreGestionService {
 
         favoriRepository.deleteByLivre_Id(livreId);
         lectureRepository.deleteByLivre_Id(livreId);
+        avisRepository.deleteByLivre_Id(livreId);
         livreRepository.delete(livre);
     }
 

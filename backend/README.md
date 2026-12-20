@@ -32,3 +32,20 @@ reader/book pair in PostgreSQL; a book without a saved status is shown as
   `{"statut":"A_LIRE"}`, `{"statut":"EN_COURS"}`, or
   `{"statut":"TERMINE"}` and creates or updates that reader's status.
 - Only validated books can receive a reading status.
+
+## Reader reviews
+
+Reviews are stored in PostgreSQL and are associated with one reader and one
+validated book. Each reader can publish one review per book, then update or
+delete their own review. Public book detail returns the community reviews;
+reader-owned operations require a reader JWT.
+
+- `GET /api/livres/{livreId}/avis` returns reviews for a validated book.
+- `GET /api/lecteurs/me/avis` returns the connected reader's reviews.
+- `POST /api/lecteurs/me/livres/{livreId}/avis` accepts
+  `{"note":5,"commentaire":"Un avis d'au moins dix caractères."}`.
+- `PUT /api/lecteurs/me/avis/{avisId}` updates the connected reader's review.
+- `DELETE /api/lecteurs/me/avis/{avisId}` deletes the connected reader's review.
+
+Ratings must be between 1 and 5; review text must contain 10 to 1000
+characters. The API checks review ownership before updates and deletion.
